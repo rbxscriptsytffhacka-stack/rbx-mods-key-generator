@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RBX MODS - Key Generator</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #080808;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.container {
+    width: 100%;
+    max-width: 400px;
+    background: #151515;
+    border: 1px solid #c90000;
+    border-radius: 15px;
+    padding: 30px 22px;
+    box-shadow: 0 0 25px #ff000022;
+}
+
+h1 {
+    color: #ff2020;
+    text-align: center;
+    font-size: 30px;
+}
+
+.subtitle {
+    text-align: center;
+    color: #888;
+    font-size: 12px;
+    letter-spacing: 3px;
+    margin-top: 8px;
+}
+
+.key-box {
+    background: #080808;
+    border: 1px solid #c90000;
+    border-radius: 8px;
+    padding: 20px 5px;
+    margin: 30px 0 15px;
+    color: #ff2929;
+    text-align: center;
+    font-size: 21px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    overflow-wrap: anywhere;
+}
+
+.timer {
+    text-align: center;
+    color: #aaa;
+    margin: 20px 0;
+    font-size: 14px;
+}
+
+.timer strong {
+    color: #ff2929;
+}
+
+button {
+    width: 100%;
+    padding: 15px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 7px;
+    background: #d00000;
+    color: white;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .6;
+}
+
+button:active {
+    transform: scale(.97);
+}
+
+.copy {
+    background: #292929;
+}
+
+#message {
+    text-align: center;
+    color: #aaa;
+    font-size: 12px;
+    margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>RBX MODS</h1>
+    <div class="subtitle">KEY GENERATOR 24H</div>
+
+    <div class="key-box" id="key">RBX-XXXX-XXXX</div>
+
+    <div class="timer" id="timer">
+        Validade: <strong>24:00:00</strong>
+    </div>
+
+    <button id="generateBtn" onclick="generateKey()">
+        GERAR NOVA KEY
+    </button>
+
+    <button class="copy" onclick="copyKey()">
+        COPIAR KEY
+    </button>
+
+    <div id="message">Conectado ao sistema RBX MODS</div>
+</div>
+
+<script>
+const DB_URL =
+    "https://rbx-mods-68573-default-rtdb.firebaseio.com";
+
+const DURATION = 24 * 60 * 60 * 1000;
+
+let currentKey = null;
+
+function randomBlock() {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+
+    return Array.from(bytes, b => chars[b % chars.length]).join("");
+}
+
+function createCode() {
+    return "RBX-" + randomBlock() + "-" + randomBlock();
+}
+
+async function generateKey() {
+    const btn = document.getElementById("generateBtn");
+    const message = document.getElementById("message");
+
+    btn.disabled = true;
+    message.textContent = "Salvando Key no Firebase...";
+
+    try {
+        let saved = false;
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const now = Date.now();
+            const code = createCode();
+
+            const keyData = {
+                status: "active",
+                lockHwid: false,
+                hwid: "",
+                expiresAtMs: now + DURATION,
+                durationMs: DURATION,
+                activatedAtMs: now
+            };
+
+            const response = await fetch(
+                DB_URL + "/ps_keys/" +
+                encodeURIComponent(code) + ".json",
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(keyData)
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Firebase HTTP " + response.status);
+            }
+
+            const result = await response.json();
+
+            if (result !== null) {
+                currentKey = {
+                    code: code,
+                    expires: keyData.expiresAtMs
+                };
+
+                document.getElementById("key").textContent = code;
+                updateTimer();
+
+                message.textContent = "KEY salva no Firebase!";
+                saved = true;
+                break;
+            }
+        }
+
+        if (!saved) {
+            throw new Error("Não foi possível criar uma Key única.");
+        }
+
+    } catch (error) {
+        console.error(error);
+        message.textContent = "Erro ao salvar. Verifique as regras do Firebase.";
+        alert("Não foi possível salvar a Key no Firebase.");
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function formatTime(ms) {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+
+    return [h, m, s]
+        .map(n => String(n).padStart(2, "0"))
+        .join(":");
+}
+
+function updateTimer() {
+    const timer = document.getElementById("timer");
+
+    if (!currentKey) return;
+
+    const remaining = currentKey.expires - Date.now();
+
+    if (remaining <= 0) {
+        timer.innerHTML = "<strong>KEY EXPIRADA</strong>";
+        return;
+    }
+
+    timer.innerHTML =
+        'Expira em: <strong>' + formatTime(remaining) + '</strong>';
+}
+
+async function copyKey() {
+    if (!currentKey) {
+        alert("Gere uma Key primeiro!");
+        return;
+    }
+
+    if (Date.now() >= currentKey.expires) {
+        alert("KEY EXPIRADA!");
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(currentKey.code);
+        alert("KEY COPIADA COM SUCESSO!");
+    } catch {
+        alert("Erro ao copiar a Key.");
+    }
+}
+
+setInterval(updateTimer, 1000);
+</script>
+</body>
+</html>
